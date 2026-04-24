@@ -8,3 +8,5 @@ C:\Harry\LogAOP\src\LogAOP.Core\obj\Debug\netstandard2.0\LogAOP.Core.AssemblyInf
 C:\Harry\LogAOP\src\LogAOP.Core\obj\Debug\netstandard2.0\LogAOP.Core.csproj.CoreCompileInputs.cache
 C:\Harry\LogAOP\src\LogAOP.Core\obj\Debug\netstandard2.0\LogAOP.Core.dll
 C:\Harry\LogAOP\src\LogAOP.Core\obj\Debug\netstandard2.0\LogAOP.Core.pdb
+C:\Harry\LogAOP\src\LogAOP.Core\bin\Debug\netstandard2.0\LogAOP.Core.xml
+C:\Harry\LogAOP\src\LogAOP.Core\obj\Debug\netstandard2.0\LogAOP.Core.xml

@@ -1,0 +1,390 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>LogAOP.Core</name>
+    </assembly>
+    <members>
+        <member name="T:LogAOP.Core.Aspects.ErrorLogAspect">
+            <summary>
+            LogAOP 核心攔截器，採用 Around Advice 攔截所有標記或命名空間白名單內的方法。
+            負責例外捕捉、效能計時、敏感資料屏蔽、CorrelationId 追蹤，以及驅動所有 <see cref="T:LogAOP.Core.Sinks.ILogAOPSink"/>。
+            </summary>
+        </member>
+        <member name="F:LogAOP.Core.Aspects.ErrorLogAspect._wrapTaskGenericDef">
+            <summary>未泛型化的 WrapTaskGeneric MethodInfo，用於後續 MakeGenericMethod。</summary>
+        </member>
+        <member name="F:LogAOP.Core.Aspects.ErrorLogAspect._genericMethodCache">
+            <summary>按 Type 快取已泛型化的 MethodInfo，避免重複 MakeGenericMethod。</summary>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.GetWrapTaskGenericMethod(System.Type)">
+            <summary>
+            取得對應指定結果型別的 WrapTaskGeneric MethodInfo（快取版）。
+            </summary>
+            <param name="resultType">Task 的泛型結果型別。</param>
+            <returns>已泛型化且快取的 <see cref="T:System.Reflection.MethodInfo"/>。</returns>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.Handle(System.Func{System.Object[],System.Object},System.Object[],System.Reflection.MethodBase,System.Attribute[])">
+            <summary>
+            Around Advice 主入口，由 AspectInjector 在編譯期注入至每個目標方法。
+            攔截優先順序：命名空間黑名單 → 白名單 → [ErrorLog] Attribute 強制攔截。
+            </summary>
+            <param name="target">目標方法的執行委派。</param>
+            <param name="args">傳入目標方法的參數陣列。</param>
+            <param name="method">目標方法的反射元資料。</param>
+            <param name="triggers">掛載在目標方法上的 Attribute 陣列。</param>
+            <returns>目標方法的回傳值（包裝後的非同步 Task 或同步物件）。</returns>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.WrapTask(System.Threading.Tasks.Task,System.Reflection.MethodBase,System.Object[],LogAOP.Core.Attributes.ErrorLogAttribute,System.Diagnostics.Stopwatch,LogAOP.Core.LogAOPOptions)">
+            <summary>
+            包裝純 <see cref="T:System.Threading.Tasks.Task"/>（無回傳值），在 finally 計時、catch 記錄例外。
+            </summary>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.WrapTaskGeneric``1(System.Threading.Tasks.Task{``0},System.Reflection.MethodBase,System.Object[],LogAOP.Core.Attributes.ErrorLogAttribute,System.Diagnostics.Stopwatch,LogAOP.Core.LogAOPOptions)">
+            <summary>
+            包裝 <see cref="T:System.Threading.Tasks.Task`1"/>，透過 Reflection 呼叫以保持泛型回傳型別一致。
+            </summary>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.CheckPerformance(System.Diagnostics.Stopwatch,LogAOP.Core.LogAOPOptions,System.Reflection.MethodBase,System.Object[],LogAOP.Core.Attributes.ErrorLogAttribute)">
+            <summary>
+            停止計時器並判斷是否需要發出效能警告。
+            Issue #3：加入 <c>sw.IsRunning</c> 判斷，防止 Stopwatch 被重複停止導致耗時數值不準確。
+            </summary>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.FormatParameterValue(System.Reflection.ParameterInfo,System.Object,LogAOP.Core.LogAOPOptions)">
+            <summary>
+            將單一方法參數格式化為安全的字串，自動處理敏感屏蔽與長度截斷。
+            </summary>
+            <param name="paramInfo">參數的反射元資料，可能為 null。</param>
+            <param name="val">參數的實際值。</param>
+            <param name="options">目前生效的 LogAOP 設定。</param>
+            <returns>格式化後的安全字串（敏感資料以 MaskText 取代）。</returns>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.BuildParameterDict(System.Reflection.MethodBase,System.Object[],LogAOP.Core.LogAOPOptions)">
+            <summary>
+            將方法的所有參數格式化為鍵值字典（已套用敏感屏蔽）。
+            </summary>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.LogException(System.Exception,System.Reflection.MethodBase,System.Object[],LogAOP.Core.Attributes.ErrorLogAttribute,LogAOP.Core.LogAOPOptions)">
+            <summary>
+            記錄例外至 ILogger 與獨立檔案，並驅動所有已設定的 <see cref="T:LogAOP.Core.Sinks.ILogAOPSink"/>。
+            Issue #5：在 Log 內容中加入 CorrelationId。
+            Issue #9：使用結構化 Log 參數，與 Seq/Application Insights 整合。
+            </summary>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.LogPerformanceWarning(System.Reflection.MethodBase,System.Object[],LogAOP.Core.Attributes.ErrorLogAttribute,System.Int64,LogAOP.Core.LogAOPOptions)">
+            <summary>
+            記錄效能過慢警告至 ILogger 與 Sink。
+            Issue #2：改用共用的 <see cref="M:LogAOP.Core.Aspects.ErrorLogAspect.FormatParameterValue(System.Reflection.ParameterInfo,System.Object,LogAOP.Core.LogAOPOptions)"/> 方法，補齊敏感屏蔽。
+            </summary>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.GetTaskResultType(System.Type)">
+            <summary>向上遍歷繼承鏈，找出 Task&lt;T&gt; 的泛型結果型別。</summary>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.GetValueTaskResultType(System.Type)">
+            <summary>判斷型別是否為 ValueTask&lt;T&gt; 並回傳其泛型結果型別。</summary>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.GetErrorCategory(System.Exception)">
+            <summary>
+            根據例外型別回傳繁體中文分類說明，協助快速判斷錯誤根因。
+            </summary>
+            <param name="ex">發生的例外。</param>
+            <returns>繁體中文錯誤分類字串。</returns>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.GetFullExceptionMessage(System.Exception)">
+            <summary>
+            展開完整的例外訊息，包含所有層級的 InnerException。
+            </summary>
+            <param name="ex">起始例外。</param>
+            <returns>多行縮排格式的例外訊息字串。</returns>
+        </member>
+        <member name="M:LogAOP.Core.Aspects.ErrorLogAspect.ShallIntercept(System.Reflection.MethodBase,LogAOP.Core.LogAOPOptions,System.Boolean)">
+            <summary>
+            決定此方法是否應被攔截，依序套用黑名單 → 白名單 → Attribute 強制規則。
+            </summary>
+            <param name="method">目標方法。</param>
+            <param name="options">目前設定。</param>
+            <param name="hasAttribute">目標方法是否帶有 <see cref="T:LogAOP.Core.Attributes.ErrorLogAttribute"/>。</param>
+            <returns>應攔截則 true，否則 false。</returns>
+        </member>
+        <member name="T:LogAOP.Core.Attributes.ErrorLogAttribute">
+            <summary>
+            將 <see cref="T:LogAOP.Core.Aspects.ErrorLogAspect"/> 注入至標記的方法或類別。
+            標記後，LogAOP 將自動攔截例外、記錄傳入參數，並在啟用效能監控時發出慢速警告。
+            </summary>
+            <example>
+            <code>
+            [ErrorLog]                              // 類別層級：監控所有方法
+            public class OrderService
+            {
+                [ErrorLog(LogParameters = true)]    // 方法層級：記錄傳入參數
+                public void CreateOrder(string userId, [SensitiveData] string token) { ... }
+            }
+            </code>
+            </example>
+        </member>
+        <member name="P:LogAOP.Core.Attributes.ErrorLogAttribute.LogLevel">
+            <summary>
+            發生例外時記錄的 Log 等級。預設：<see cref="F:Microsoft.Extensions.Logging.LogLevel.Error"/>
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.Attributes.ErrorLogAttribute.LogParameters">
+            <summary>
+            是否在 Log 中記錄傳入參數（已套用敏感屏蔽）。預設：<c>true</c>
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.Attributes.ErrorLogAttribute.CategoryName">
+            <summary>
+            自定義 Log 分類名稱（Category Name），若未設定則使用宣告類別的完整名稱。
+            </summary>
+        </member>
+        <member name="T:LogAOP.Core.Attributes.SensitiveDataAttribute">
+            <summary>
+            標記此參數為敏感資料，攔截器將自動屏蔽其內容
+            </summary>
+        </member>
+        <member name="T:LogAOP.Core.Class1">
+            <summary>保留類別（SDK 範本自動產生），目前未使用。</summary>
+        </member>
+        <member name="T:LogAOP.Core.Extensions.ServiceCollectionExtensions">
+            <summary>
+            提供將 LogAOP 核心功能註冊至 DI 容器的擴充方法。
+            </summary>
+        </member>
+        <member name="M:LogAOP.Core.Extensions.ServiceCollectionExtensions.AddErrorLogAOP(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{LogAOP.Core.LogAOPOptions})">
+            <summary>
+            將 LogAOP 錯誤攔截與效能監控功能註冊至 DI 容器。
+            </summary>
+            <param name="services">DI 服務集合。</param>
+            <param name="configure">用於設定 <see cref="T:LogAOP.Core.LogAOPOptions"/> 的委派，可從 appsettings.json 綁定。</param>
+            <returns>同一個 <see cref="T:Microsoft.Extensions.DependencyInjection.IServiceCollection"/> 實例，支援鏈式呼叫。</returns>
+            <remarks>
+            Issue #1 修正：改用 <see cref="T:Microsoft.Extensions.Hosting.IHostedService"/> 在應用程式完整啟動後才初始化
+            <see cref="T:LogAOP.Core.LogAOPConfig"/>，避免 <c>BuildServiceProvider()</c> 導致 DI 容器重複建構的問題。
+            若宿主環境不支援 IHostedService（如純 Console App），
+            可在啟動後手動呼叫 <c>LogAOPConfig.LoggerFactory = app.Services.GetRequiredService&lt;ILoggerFactory&gt;();</c>
+            </remarks>
+        </member>
+        <member name="T:LogAOP.Core.LogAOPConfig">
+            <summary>
+            LogAOP 全域靜態設定橋接器。
+            由於 AspectInjector 的 Aspect 類別由框架自動實例化，無法透過 DI 建構子注入，
+            因此採用此靜態類別作為橋樑，在應用程式啟動後由 <see cref="T:LogAOP.Core.LogAOPInitializer"/> 寫入。
+            </summary>
+            <remarks>
+            Issue #6：所有靜態欄位均宣告為 <c>volatile</c>，確保多執行緒環境下的記憶體可見性，
+            防止 CPU 快取導致讀取到過期值的 Race Condition。
+            </remarks>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPConfig.LoggerFactory">
+            <summary>
+            全域 Logger 工廠，由 <see cref="T:LogAOP.Core.LogAOPInitializer"/> 在應用程式啟動後注入。
+            預設為 <see cref="T:Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory"/>（不輸出任何 Log）。
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPConfig.ServiceProvider">
+            <summary>
+            全域 DI 服務提供者，由 <see cref="T:LogAOP.Core.LogAOPInitializer"/> 在應用程式啟動後注入，
+            用於取得 <see cref="T:Microsoft.Extensions.Options.IOptionsMonitor`1"/> 以支援熱重載。
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPConfig.Options">
+            <summary>
+            目前生效的 <see cref="T:LogAOP.Core.LogAOPOptions"/>。
+            若已注入 ServiceProvider，則優先從 <see cref="T:Microsoft.Extensions.Options.IOptionsMonitor`1"/>
+            取得最新設定（支援 appsettings.json 熱重載）；否則返回手動設定的靜態值。
+            </summary>
+        </member>
+        <member name="M:LogAOP.Core.LogAOPConfig.GetLogger(System.String)">
+            <summary>
+            以指定的 Category Name 建立 <see cref="T:Microsoft.Extensions.Logging.ILogger"/> 實例。
+            </summary>
+            <param name="categoryName">Log 分類名稱（通常為類別全名）。</param>
+            <returns>對應的 <see cref="T:Microsoft.Extensions.Logging.ILogger"/> 實例。</returns>
+        </member>
+        <member name="T:LogAOP.Core.LogAOPInitializer">
+            <summary>
+            LogAOP 啟動初始化器。
+            透過 <see cref="T:Microsoft.Extensions.Hosting.IHostedService"/> 在應用程式完整建構 DI 容器後，
+            才將 <see cref="T:Microsoft.Extensions.Logging.ILoggerFactory"/> 與 <see cref="T:System.IServiceProvider"/>
+            注入至 <see cref="T:LogAOP.Core.LogAOPConfig"/>，取代原本的 BuildServiceProvider() 反模式。
+            </summary>
+        </member>
+        <member name="M:LogAOP.Core.LogAOPInitializer.#ctor(Microsoft.Extensions.Logging.ILoggerFactory,System.IServiceProvider)">
+            <summary>
+            建構子，由 DI 容器自動注入。
+            </summary>
+            <param name="loggerFactory">應用程式的 Logger 工廠。</param>
+            <param name="serviceProvider">完整建構後的 DI 服務提供者。</param>
+        </member>
+        <member name="M:LogAOP.Core.LogAOPInitializer.StartAsync(System.Threading.CancellationToken)">
+            <summary>
+            應用程式啟動時執行：將真實的 LoggerFactory 與 ServiceProvider 寫入全域設定。
+            </summary>
+            <param name="cancellationToken">啟動取消令牌。</param>
+            <returns>已完成的 Task。</returns>
+        </member>
+        <member name="M:LogAOP.Core.LogAOPInitializer.StopAsync(System.Threading.CancellationToken)">
+            <summary>
+            應用程式停止時不需執行任何清理動作。
+            </summary>
+            <param name="cancellationToken">停止取消令牌。</param>
+            <returns>已完成的 Task。</returns>
+        </member>
+        <member name="T:LogAOP.Core.LogAOPOptions">
+            <summary>
+            LogAOP 的所有行為設定項目。
+            支援透過 <c>appsettings.json</c> 的 <c>LogAOP</c> 區段動態熱重載（無需重啟服務）。
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.EnableErrorLogging">
+            <summary>
+            是否啟用例外錯誤攔截與紀錄。
+            預設：<c>true</c>
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.EnablePerformanceLogging">
+            <summary>
+            是否啟動效能卡頓/慢速請求紀錄。
+            預設：<c>false</c>
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.SlowExecutionThresholdMs">
+            <summary>
+            判定為慢速請求的毫秒數門檻值。
+            預設：3000 ms
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.SensitiveKeys">
+            <summary>
+            自動屏蔽的參數名稱關鍵字清單（不分大小寫前綴/包含比對）。
+            符合的參數值將被替換為 <see cref="P:LogAOP.Core.LogAOPOptions.MaskText"/>。
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.ParameterMaxLength">
+            <summary>
+            單一參數值記錄的最大字元數，防止 Log 因超大型物件而過於肥大。
+            預設：2000 字元
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.MaskText">
+            <summary>
+            敏感資料屏蔽後顯示的替代文字。
+            預設：<c>[MASKED]</c>
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.EnableAutoMasking">
+            <summary>
+            是否根據 <see cref="P:LogAOP.Core.LogAOPOptions.SensitiveKeys"/> 自動屏蔽參數值。
+            預設：<c>true</c>
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.EnableFileLogging">
+            <summary>
+            是否啟用獨立檔案紀錄（Log 內容寫入至實體 .txt 檔案）。
+            預設：<c>false</c>
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.LogFilePath">
+            <summary>
+            Log 檔案基礎路徑（<see cref="P:LogAOP.Core.LogAOPOptions.EnableFileLogging"/> 為 true 時有效）。
+            實際寫入時會自動加上日期後綴，例如 <c>error_log_20240424.txt</c>。
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.IncludeNamespaces">
+            <summary>
+            需要攔截的命名空間白名單（前綴比對，例如 <c>MyApp.Services</c>）。
+            若清單為空，則不攔截任何沒有 <c>[ErrorLog]</c> Attribute 的方法。
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.ExcludeNamespaces">
+            <summary>
+            強制排除的命名空間黑名單（優先於 <see cref="P:LogAOP.Core.LogAOPOptions.IncludeNamespaces"/>）。
+            例如 <c>MyApp.Models</c> 可防止 Model 類別被攔截。
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.CorrelationIdFactory">
+            <summary>
+            自訂追蹤 ID 產生器委派。
+            若未設定，則自動嘗試取得 <c>System.Diagnostics.Activity.Current?.TraceId</c>；
+            若 Activity 也不存在，則產生隨機短 ID。
+            </summary>
+            <example>
+            <code>
+            // 與 ASP.NET Core HttpContext 整合
+            options.CorrelationIdFactory = () =>
+                httpContextAccessor.HttpContext?.TraceIdentifier ?? Guid.NewGuid().ToString("N")[..8];
+            </code>
+            </example>
+        </member>
+        <member name="P:LogAOP.Core.LogAOPOptions.Sinks">
+            <summary>
+            自訂輸出 Sink 清單。
+            在標準 ILogger 輸出之後，LogAOP 還會依序呼叫每個 Sink 的對應方法。
+            可用於將事件推送至 Slack、資料庫、Email 等任意目標。
+            </summary>
+        </member>
+        <member name="T:LogAOP.Core.Sinks.ILogAOPSink">
+             <summary>
+             LogAOP 輸出 Sink 介面。
+             實作此介面並加入 <see cref="P:LogAOP.Core.LogAOPOptions.Sinks"/> 清單，
+             即可將攔截事件輸出至任意目標（資料庫、Slack、Email 等）。
+             </summary>
+             <example>
+             <code>
+             // 自訂 Sink 範例
+             public class SlackSink : ILogAOPSink
+             {
+                 public void OnException(LogAOPContext ctx)
+                     => SlackClient.Send($"[錯誤] {ctx.MethodFullName}: {ctx.Exception?.Message}");
+            
+                 public void OnSlowExecution(LogAOPContext ctx)
+                     => SlackClient.Send($"[慢速] {ctx.MethodFullName} 耗時 {ctx.ElapsedMs}ms");
+             }
+            
+             // 在 Program.cs 中註冊
+             builder.Services.AddErrorLogAOP(options =>
+                 options.Sinks.Add(new SlackSink()));
+             </code>
+             </example>
+        </member>
+        <member name="M:LogAOP.Core.Sinks.ILogAOPSink.OnException(LogAOP.Core.Sinks.LogAOPContext)">
+            <summary>
+            當被攔截方法拋出例外時呼叫。
+            </summary>
+            <param name="context">包含例外詳情、參數與追蹤 ID 的上下文資料。</param>
+        </member>
+        <member name="M:LogAOP.Core.Sinks.ILogAOPSink.OnSlowExecution(LogAOP.Core.Sinks.LogAOPContext)">
+            <summary>
+            當被攔截方法執行時間超過 <see cref="P:LogAOP.Core.LogAOPOptions.SlowExecutionThresholdMs"/> 時呼叫。
+            </summary>
+            <param name="context">包含耗時、參數與追蹤 ID 的上下文資料。</param>
+        </member>
+        <member name="T:LogAOP.Core.Sinks.LogAOPContext">
+            <summary>
+            攔截事件的上下文資料，傳遞給所有已註冊的 <see cref="T:LogAOP.Core.Sinks.ILogAOPSink"/> 實作。
+            包含觸發事件的方法資訊、例外內容、效能耗時與追蹤 ID。
+            </summary>
+        </member>
+        <member name="P:LogAOP.Core.Sinks.LogAOPContext.MethodFullName">
+            <summary>被攔截方法的完整名稱（命名空間.類別.方法）。</summary>
+        </member>
+        <member name="P:LogAOP.Core.Sinks.LogAOPContext.CorrelationId">
+            <summary>本次請求的追蹤 ID，可對應至 Activity.TraceId 或自訂產生器。</summary>
+        </member>
+        <member name="P:LogAOP.Core.Sinks.LogAOPContext.Exception">
+            <summary>發生的例外；若為效能事件則為 null。</summary>
+        </member>
+        <member name="P:LogAOP.Core.Sinks.LogAOPContext.ElapsedMs">
+            <summary>方法執行耗時（毫秒）。</summary>
+        </member>
+        <member name="P:LogAOP.Core.Sinks.LogAOPContext.Parameters">
+            <summary>已處理過敏感屏蔽後的參數鍵值字典（參數名稱 → 值字串）。</summary>
+        </member>
+        <member name="P:LogAOP.Core.Sinks.LogAOPContext.Timestamp">
+            <summary>事件觸發的本機時間。</summary>
+        </member>
+        <member name="P:LogAOP.Core.Sinks.LogAOPContext.ErrorCategory">
+            <summary>錯誤分類描述文字（例如「資料庫錯誤」）。</summary>
+        </member>
+    </members>
+</doc>

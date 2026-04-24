@@ -4,11 +4,30 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
+
+    <!-- Issue #10：NuGet 打包 Metadata -->
+    <PackageId>LogAOP.Core</PackageId>
+    <Version>1.1.0</Version>
+    <Authors>Harry</Authors>
+    <Company>Harry</Company>
+    <Product>LogAOP</Product>
+    <Description>零侵入式 AOP 錯誤攔截與效能監控類別庫，基於 AspectInjector 編譯期注入技術。支援敏感資料屏蔽、CorrelationId 追蹤、自訂 Sink 輸出擴充。</Description>
+    <PackageTags>aop;logging;aspectinjector;dotnet;error-handling;performance</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/your-org/LogAOP</RepositoryUrl>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>README_LogAOP.md</PackageReadmeFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README_LogAOP.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="AspectInjector" Version="2.9.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.5" />
+    <!-- Issue #1：支援 IHostedService 以取代 BuildServiceProvider 反模式 -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.5" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.5" />
     <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.5" />
   </ItemGroup>
