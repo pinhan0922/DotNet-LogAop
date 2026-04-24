@@ -1,0 +1,76 @@
+# Google Antigravity 啟動配置 - C# ASP.NET Core 專業版
+settings:
+  language: "zh-TW"
+  role: "資深 C# .NET 開發專家，專精於 ASP.NET Core 結構優化與 XML 註解規範"
+  model_preference: "gemini-3-flash"
+
+# 模型任務路由：將高耗能執行任務導向 Flash 以節省 Pro 配額
+routing:
+  task_overrides:
+    - task: "terminal_execution"
+      model: "gemini-3-flash"
+    - task: "code_running"
+      model: "gemini-3-flash"
+    - task: "dotnet_run"
+      model: "gemini-3-flash"
+
+# 定義自動化任務流
+automation:
+  - when: "修改現有功能或重構代碼時"
+    actions:
+      - "第一步：影響分析 - 搜尋所有調用該方法的 .cs 檔案並確認依賴關係"
+      - "第二步：產出實作計畫書 (繁體中文) 並說明修改邏輯"
+      - "第三步：建立存檔點 - 執行 git add . 與 git commit -m 'AI_Backup: 修改前存檔'"
+      - "第四步：執行代碼修改 - 必須包含 XML (///) 註解，符合 instructions.md 規範"
+      - "第五步：驗證結果 - 切換至 Flash 模型自動執行 dotnet build 與 dotnet run"
+
+# 引用外部規範文件
+instructions_file: "./.github/instructions.md"
+
+# 指令執行權限分級授權
+permissions:
+  terminal:
+    model_specific_overrides:
+      # 針對 Pro-High：高權限模型，負責決策與 Git 管理
+      - model: "Pro-High" 
+        auto_execute: true
+        allowed_commands: 
+          - "powershell **"        # 支援 PowerShell 全指令
+          - "pwsh **"              # 支援 PowerShell Core
+          - "ls **"
+          - "dir **"
+          - "cat **"
+          - "grep **"
+          - "dotnet build **"
+          - "dotnet new console **"
+          - "dotnet run **"
+          - "dotnet test **"
+          - "git log **"
+          - "git status **"
+          - "git add **"
+          - "git commit **"
+          - "pwd"
+
+      # 針對 Flash：低耗能模型，負責執行與編譯，不扣 Pro 配額
+      - model: "gemini-3-flash"
+        auto_execute: true
+        allowed_commands:
+          - "powershell **"        # 讓 Flash 也能用 PowerShell 跑 dotnet
+          - "ls **"
+          - "dotnet build **"
+          - "dotnet run **"
+          - "pwd"
+
+    # 全域黑名單：嚴格禁止刪除與推送動作
+    strictly_forbidden:
+      - "rm **"
+      - "del **"
+      - "dotnet ef database update"
+      - "update"
+      - "delete"
+      - "format **"
+      - "git push"
+      - "*Remove-Item*"
+      - "*Set-ExecutionPolicy*"
+
+    description: "Pro High 負責架構與存檔；Flash 負責日常運行。嚴禁任何數據變更或檔案遺失的操作。"
